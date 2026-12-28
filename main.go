@@ -7,22 +7,16 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
-	"time"
-	"unicode/utf16"
 )
 
 const maxBody = 16 * 1024 * 1024
@@ -492,99 +486,4 @@ func convert(paths []string, template, output string) (string, report, error) {
 	}
 	success = true
 	return root, rp, nil
-}
-func powershell(script string) (string, error) {
-	u := utf16.Encode([]rune(script))
-	b := make([]byte, len(u)*2)
-	for i, v := range u {
-		binary.LittleEndian.PutUint16(b[i*2:], v)
-	}
-	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", base64.StdEncoding.EncodeToString(b))
-	raw, e := cmd.Output()
-	return strings.TrimSpace(string(raw)), e
-}
-func picker(kind string) ([]string, error) {
-	common := "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::EnableVisualStyles(); "
-	var script string
-	switch kind {
-	case "zip":
-		script = common + "$d=New-Object Windows.Forms.OpenFileDialog; $d.Title='Select the THREE Apollo ZIP files'; $d.Filter='ZIP files (*.zip)|*.zip'; $d.Multiselect=$true; if ($d.ShowDialog() -eq 'OK') { ConvertTo-Json -Compress -InputObject @($d.FileNames) }"
-	case "template":
-		script = common + "$d=New-Object Windows.Forms.FolderBrowserDialog; $d.Description='Select your existing CUSA24769 save folder (or _sd)'; $d.ShowNewFolderButton=$false; if ($d.ShowDialog() -eq 'OK') { ConvertTo-Json -Compress -InputObject @($d.SelectedPath) }"
-	default:
-		script = common + "$d=New-Object Windows.Forms.FolderBrowserDialog; $d.Description='Select a folder for the NEW converted save (not the existing save)'; if ($d.ShowDialog() -eq 'OK') { ConvertTo-Json -Compress -InputObject @($d.SelectedPath) }"
-	}
-	s, e := powershell(script)
-	if e != nil {
-		return nil, e
-	}
-	if s == "" {
-		return nil, errors.New("cancelled")
-	}
-	var p []string
-	e = json.Unmarshal([]byte(s), &p)
-	return p, e
-}
-func dialog(message string) {
-	if runtime.GOOS != "windows" {
-		return
-	}
-	quoted := strings.ReplaceAll(message, "'", "''")
-	_, _ = powershell("Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show('" + quoted + "','GT7 Save Converter')")
-}
-func run() error {
-	var pc, output string
-	flag.StringVar(&pc, "template", "", "PC CUSA24769 save directory (or _sd)")
-	flag.StringVar(&output, "output", "", "existing destination directory")
-	flag.Parse()
-	paths := flag.Args()
-	interactive := len(os.Args) == 1 && runtime.GOOS == "windows"
-	if interactive {
-		fmt.Println("GT7 Save Converter v0.1.0 | Choose 3 Apollo ZIPs, PC save, then output folder.")
-		var e error
-		paths, e = picker("zip")
-		if e != nil {
-			return e
-		}
-		v, e := picker("template")
-		if e != nil || len(v) != 1 {
-			return errors.New("PC template selection cancelled or failed")
-		}
-		pc = v[0]
-		v, e = picker("output")
-		if e != nil || len(v) != 1 {
-			return errors.New("output selection cancelled or failed")
-		}
-		output = v[0]
-	}
-	if len(paths) != 3 || pc == "" || output == "" {
-		return errors.New("usage: GT7-Save-Converter -template <PC-save-folder> -output <output-folder> <DRFILEIV.zip> <LIVERYIV.zip> <sce_sdmemory.zip>")
-	}
-	root, r, e := convert(paths, pc, output)
-	if e != nil {
-		return e
-	}
-	msg := fmt.Sprintf("Conversion complete.\n%d records migrated. Garage: ", len(r.Migrated))
-	if r.SourceGarage >= 0 {
-		msg += fmt.Sprint(r.SourceGarage)
-	} else {
-		msg += "unknown version"
-	}
-	msg += "\nNew output: " + root + "\nOriginal files untouched. Read Conversion-Report.txt and test in a copy."
-	fmt.Println(msg)
-	if interactive {
-		dialog(msg)
-		_ = exec.Command("explorer.exe", root).Start()
-	}
-	return nil
-}
-func main() {
-	if e := run(); e != nil {
-		fmt.Fprintln(os.Stderr, "Conversion stopped:", e)
-		if len(os.Args) == 1 {
-			dialog("Conversion stopped: " + e.Error())
-			time.Sleep(time.Second)
-		}
-		os.Exit(1)
-	}
 }
