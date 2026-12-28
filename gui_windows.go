@@ -64,9 +64,6 @@ const (
 	idBackup      = 105
 	idOpen        = 106
 	idDiscord     = 107
-	idTeam        = 108
-	idProject     = 109
-	idRYGTDiscord = 110
 	idTutorial    = 111
 	idDesign      = 112
 	wsChild       = 0x40000000
@@ -202,7 +199,7 @@ func (s *windowState) init() error {
 	if e := label("GT7  /  SAVE CONVERTER", 24, 15, 450, 40, s.bigFont, dark, white); e != nil {
 		return e
 	}
-	if e := label("PS4 to RyGT  |  Four simple steps  |  Local conversion only", 25, 60, 440, 25, s.smallFont, dark, muted); e != nil {
+	if e := label("PS4 to PC  |  Four simple steps  |  Local conversion only", 25, 60, 440, 25, s.smallFont, dark, muted); e != nil {
 		return e
 	}
 	if e := s.button(idTutorial, "PRESS BEFORE START\nTUTORIAL", 465, 19, 271, 57); e != nil {
@@ -211,8 +208,8 @@ func (s *windowState) init() error {
 	if e := s.button(idDesign, "DESIGN OF YOUR CARS\nLiveries, Paints & Decals", 750, 19, 332, 57); e != nil {
 		return e
 	}
-	titles := []string{"Select PlayStation ZIP folder", "Select original RyGT save", "Select output folder", "Convert & create backups"}
-	lines := []string{"Choose the folder containing the three decrypted Apollo ZIPs.", "Choose your existing RyGT CUSA save folder (or its _sd folder).", "Choose where to create a new converted save.", "Close RyGT first. Your original files will not be overwritten."}
+	titles := []string{"Select PlayStation ZIP folder", "Select original PC save", "Select output folder", "Convert & create backups"}
+	lines := []string{"Choose the folder containing the three decrypted Apollo ZIPs.", "Choose your existing PC CUSA save folder (or its _sd folder).", "Choose where to create a new converted save.", "Close GT7 first. Your original files will not be overwritten."}
 	buttons := []string{"Browse folder", "Browse folder", "Browse folder", "CONVERT"}
 	for i := range titles {
 		y := 94 + i*110
@@ -275,44 +272,51 @@ func (s *windowState) init() error {
 		}
 	}
 
-	// Right column: approved community support and credit panels.
+	// Right column: community hub and PS5 roadmap panels.
 	x := 798
-	if e = label("COMMUNITY SUPPORT", x, 111, 270, 20, s.smallBold, card, muted); e != nil {
+	if e = label("COMMUNITY HUB", x, 111, 270, 20, s.smallBold, card, muted); e != nil {
 		return e
 	}
-	if e = label("Questions, problems or feedback?", x, 263, 270, 22, s.smallFont, card, white); e != nil {
+	if e = label("24/7 Live Server • Custom Events", x, 263, 270, 22, s.smallFont, card, white); e != nil {
 		return e
 	}
-	if e = label("Join our Discord community.", x, 282, 270, 21, s.smallFont, card, white); e != nil {
+	if e = label("1,000+ Car Setups • Player Support", x, 282, 270, 21, s.smallFont, card, white); e != nil {
 		return e
 	}
-	if e = s.button(idDiscord, "JOIN DISCORD", x, 307, 267, 32); e != nil {
+	if e = s.button(idDiscord, "JOIN OUR DISCORD", x, 307, 267, 32); e != nil {
 		return e
 	}
-	if e = label("SPECIAL THANKS & CREDITS", x, 389, 270, 22, s.smallBold, card, rgb(186, 208, 238)); e != nil {
+	// The PS5 roadmap is informational only: this build accepts PS4 exports.
+	if e = label("NEXT PLATFORM", x, 389, 270, 20, s.smallBold, card, rgb(147, 183, 241)); e != nil {
 		return e
 	}
-	credits := []string{"A huge thank you to the entire", "RyGT Team for their incredible work,", "dedication and contribution to the", "Gran Turismo community.", "Without their project, none of our", "work would have been possible."}
-	for i, t := range credits {
-		y := 414 + i*19
-		if i >= 4 {
-			y += 5
+	center := func(t string, x, y, w, h int, f, bg, fg uintptr) error {
+		hwnd, err := s.control("STATIC", t, 0x0001|0x0200|0x4000, x, y, w, h, 0, f)
+		if err == nil {
+			s.colors[hwnd] = statusColor{bg, fg}
 		}
-		f := s.smallFont
-		if i == 1 || i >= 4 {
-			f = s.smallBold
+		return err
+	}
+	if e = center("PLAYSTATION 5", x, 414, 267, 32, s.titleFont, card, white); e != nil {
+		return e
+	}
+	if e = center("COMING SOON", x+19, 453, 229, 35, s.normalFont, rgb(37, 63, 101), rgb(169, 208, 255)); e != nil {
+		return e
+	}
+	if e = label("Planned GT7 Title IDs", x, 503, 267, 20, s.smallBold, card, muted); e != nil {
+		return e
+	}
+	for i, tid := range []string{"PPSA01317", "PPSA01316"} {
+		y := 524 + i*31
+		bg := rgb(24, 37, 57)
+		if e = label(tid, x, y, 167, 26, s.smallBold, bg, white); e != nil {
+			return e
 		}
-		if e = label(t, x, y, 272, 20, f, card, white); e != nil {
+		if e = center("Planned", x+167, y, 100, 26, s.smallFont, bg, rgb(147, 183, 241)); e != nil {
 			return e
 		}
 	}
-	if e = s.button(idTeam, "RyGT Team", x, 543, 128, 31); e != nil {
-		return e
-	}
-	if e = s.button(idProject, "RyGT Project", x+137, 543, 130, 31); e != nil {
-		return e
-	}
-	if e = s.button(idRYGTDiscord, "RYGT DISCORD", x, 582, 267, 31); e != nil {
+	if e = center("PS5 conversion not available yet.", x, 588, 267, 24, s.smallFont, card, muted); e != nil {
 		return e
 	}
 	s.update()
@@ -359,7 +363,7 @@ func (s *windowState) command(id int) {
 		s.req.Paths = paths
 		s.setStatus(0, "3 valid ZIP files found: "+folder, green)
 	case idPC, idOutput:
-		desc := "Select your existing RyGT CUSA save folder or _sd"
+		desc := "Select your existing PC CUSA save folder or _sd"
 		if id == idOutput {
 			desc = "Choose a separate output folder (e.g. Desktop)"
 		}
@@ -385,7 +389,7 @@ func (s *windowState) command(id int) {
 		s.running = true
 		s.result = outcome{}
 		s.setStatus(3, "Verifying inputs, copying backups and converting...", muted)
-		setText(s.note, "Please wait. Large RyGT backups can take a little time.")
+		setText(s.note, "Please wait. Large PC backups can take a little time.")
 		s.update()
 		r := s.req
 		hwnd := s.hwnd
@@ -398,14 +402,8 @@ func (s *windowState) command(id int) {
 		if e := showGuide(s, id == idTutorial); e != nil {
 			message(s.hwnd, "Guide", e.Error(), 0x10)
 		}
-	case idRYGTDiscord:
-		openURL(s.hwnd, "https://discord.gg/wXs3YQujSt")
 	case idDiscord:
 		openURL(s.hwnd, "https://discord.gg/6UVw7KBqUM")
-	case idTeam:
-		openURL(s.hwnd, "https://github.com/RyGT-Team")
-	case idProject:
-		openURL(s.hwnd, "https://github.com/RyGT-Team/RyGT")
 	case idBackup:
 		_ = exec.Command("explorer.exe", filepath.Join(filepath.Dir(s.exe), "backup")).Start()
 	case idOpen:
@@ -444,7 +442,7 @@ func drawButton(s *windowState, d *drawItem) {
 	if id == idConvert {
 		col = green
 	}
-	if id == idDiscord || id == idRYGTDiscord {
+	if id == idDiscord {
 		col = rgb(88, 101, 242)
 	}
 	if id == idTutorial {
@@ -452,9 +450,6 @@ func drawButton(s *windowState, d *drawItem) {
 	}
 	if id == idDesign {
 		col = rgb(39, 59, 89)
-	}
-	if id == idTeam || id == idProject {
-		col = rgb(50, 68, 91)
 	}
 	if id == idOpen || id == idBackup {
 		col = card
@@ -549,7 +544,12 @@ func windowProc(hwnd uintptr, m uint32, w, l uintptr) uintptr {
 				if c.bg == card {
 					return s.cardBrush
 				}
-				return s.rootBrush
+				if c.bg == dark {
+					return s.rootBrush
+				}
+				proc(gdi32, "SetDCBrushColor").Call(w, c.bg)
+				brush, _, _ := proc(gdi32, "GetStockObject").Call(18) // DC_BRUSH
+				return brush
 			}
 		case wmDraw:
 			if l != 0 {
@@ -614,7 +614,7 @@ func runNativeWindow(exe string) error {
 		}
 		state = nil
 	}()
-	class := ptr("GT7SaveConverterNativeVersion2")
+	class := ptr("GT7SaveConverterNativeVersion3")
 	cursor, _, _ := proc(user32, "LoadCursorW").Call(0, 32512)
 	icon, _, _ := proc(user32, "LoadIconW").Call(0, 32512)
 	wc := wndClass{Size: uint32(unsafe.Sizeof(wndClass{})), Style: 3, WndProc: callback, Instance: instance, Cursor: cursor, Icon: icon, IconSm: icon, Background: rootBrush, Class: class}
@@ -635,7 +635,7 @@ func runNativeWindow(exe string) error {
 	if y < 0 {
 		y = 0
 	}
-	hwnd, _, e := pCreate.Call(0, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(ptr("GT7 Community Save Converter | Version 2"))), style, uintptr(x), uintptr(y), uintptr(width), uintptr(height), 0, 0, instance, 0)
+	hwnd, _, e := pCreate.Call(0, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(ptr("GT7 Community Save Converter | Version 3"))), style, uintptr(x), uintptr(y), uintptr(width), uintptr(height), 0, 0, instance, 0)
 	runtime.KeepAlive(wc)
 	runtime.KeepAlive(class)
 	if hwnd == 0 {

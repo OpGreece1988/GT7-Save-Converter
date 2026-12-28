@@ -48,7 +48,7 @@ func pcRoot(template string) (root, sd string, err error) {
 		root = filepath.Dir(p)
 		sd = p
 	} else {
-		return "", "", errors.New("Select your RyGT CUSA... save folder or its _sd folder.")
+		return "", "", errors.New("Select your PC CUSA... save folder or its _sd folder.")
 	}
 	for _, d := range []string{"gt7offline", "DRFILEIV", "LIVERYIV", "sce_sdmemory"} {
 		if !isDir(filepath.Join(sd, d)) {
@@ -91,7 +91,7 @@ func copyVerified(src, dst string) error {
 		return e
 	}
 	if n != info.Size() || after.Size() != info.Size() || !after.ModTime().Equal(info.ModTime()) {
-		return fmt.Errorf("Source changed during backup; close RyGT and retry: %s", src)
+		return fmt.Errorf("Source changed during backup; close GT7 and retry: %s", src)
 	}
 	verify, e := os.Open(dst)
 	if e != nil {
@@ -129,7 +129,7 @@ func backupTree(src, dst string) error {
 func convertWithBackup(r request, toolDir string) (outcome, error) {
 	var result outcome
 	if len(r.Paths) != 3 || r.Template == "" || r.Output == "" {
-		return result, errors.New("Choose all three Apollo ZIP files, the RyGT save, and the output folder.")
+		return result, errors.New("Choose all three Apollo ZIP files, the PC save, and the output folder.")
 	}
 	root, _, e := pcRoot(r.Template)
 	if e != nil {
@@ -140,7 +140,7 @@ func convertWithBackup(r request, toolDir string) (outcome, error) {
 		return result, errors.New("Choose an existing output folder.")
 	}
 	if within(root, output) {
-		return result, errors.New("Choose output outside the original RyGT save.")
+		return result, errors.New("Choose output outside the original PC save.")
 	}
 	tool, e := canonical(toolDir)
 	if e != nil {
@@ -148,7 +148,7 @@ func convertWithBackup(r request, toolDir string) (outcome, error) {
 	}
 	backupBase := filepath.Join(tool, "backup")
 	if within(root, backupBase) {
-		return result, errors.New("Move the converter outside your original RyGT save before running it.")
+		return result, errors.New("Move the converter outside your original PC save before running it.")
 	}
 	if st, e := os.Lstat(backupBase); e == nil && (!st.IsDir() || st.Mode()&os.ModeSymlink != 0) {
 		return result, errors.New("The backup path must be a normal folder.")
@@ -185,7 +185,7 @@ func convertWithBackup(r request, toolDir string) (outcome, error) {
 		}
 	}()
 	ps := filepath.Join(session, "backup Original PS4")
-	pc := filepath.Join(session, "RyGT Original backup")
+	pc := filepath.Join(session, "PC Original backup")
 	copied := []string{}
 	for _, p := range paths {
 		dest := filepath.Join(ps, filepath.Base(p))

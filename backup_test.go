@@ -70,7 +70,7 @@ func TestAutomaticBackups(t *testing.T) {
 		t.Fatal("overwritten run")
 	}
 	for name, want := range files {
-		for _, root := range []string{pc, filepath.Join(first.Backup, "RyGT Original backup"), filepath.Join(second.Backup, "RyGT Original backup")} {
+		for _, root := range []string{pc, filepath.Join(first.Backup, "PC Original backup"), filepath.Join(second.Backup, "PC Original backup")} {
 			got, e := os.ReadFile(filepath.Join(root, name))
 			if e != nil || !bytes.Equal(got, want) {
 				t.Fatalf("missing or changed %s: %v", name, e)

@@ -480,7 +480,7 @@ func convert(paths []string, template, output string) (string, report, error) {
 		return "", rp, e
 	}
 	rb, _ := json.MarshalIndent(rp, "", "  ")
-	info := "GT7 PS4 to RyGT career conversion\nOriginal saves untouched. No network used.\nTest in a copy of your PC save. Replace the entire _sd directory, not individual files. Keep download0.\nCustom liveries/decals may be missing; original APP_DATA is not migrated. Earlier record versions are copied as-is, not upgraded. Game compatibility must be confirmed.\n"
+	info := "GT7 PS4 to PC career conversion\nOriginal saves untouched. No network used.\nTest in a copy of your PC save. Replace the entire _sd directory, not individual files. Keep download0.\nCustom liveries/decals may be missing; original APP_DATA is not migrated. Earlier record versions are copied as-is, not upgraded. Game compatibility must be confirmed.\n"
 	if e = write(filepath.Join(root, "Conversion-Report.txt"), append([]byte(info), rb...)); e != nil {
 		return "", rp, e
 	}

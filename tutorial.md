@@ -142,7 +142,7 @@ If you have never played Gran Turismo 7 on PC:
 
 Locate your existing PC save folder:
 
-`RyGT\user\savedata\CUSA24769\`
+`<your GT7 PC installation folder>\user\savedata\CUSA24769\`
 
 The converter automatically creates verified backups of your original save files. **No additional manual backup is required.**
 
@@ -172,13 +172,13 @@ The application contains four simple steps.
 
 **Select the entire folder, NOT the individual ZIP files.**
 
-## 🔵 STEP 2 — Select original RyGT save
+## 🔵 STEP 2 — Select original PC save
 
 1. Click the second **Browse folder** button.
 2. Navigate to your existing PC save folder.
 3. Select:
 
-`RyGT\user\savedata\CUSA24769\`
+`<your GT7 PC installation folder>\user\savedata\CUSA24769\`
 
 You can also select its `_sd` folder.
 
@@ -204,7 +204,7 @@ You can also select its `_sd` folder.
 Before conversion, the tool creates verified backups of:
 
 - All three original PlayStation ZIP files.
-- Your entire original PC save.
+- Your entire original PC save (in the `PC Original backup` folder).
 
 Backups are stored in the `backup` folder next to the converter.
 
@@ -256,7 +256,7 @@ Compatibility with every game version and save is not guaranteed.
 
 # 🛠️・𝑺𝒖𝒑𝒑𝒐𝒓𝒕
 
-For assistance, use the **Join Discord** button inside the application.
+For assistance, use the **Join Our Discord** button inside the application.
 
 The converter is free, open source (GPL-3.0), and does not upload your personal save files.
 
