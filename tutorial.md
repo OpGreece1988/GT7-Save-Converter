@@ -1,5 +1,6 @@
 
-# 💾・𝑮𝑻𝟕 𝑺𝒂𝒗𝒆 𝑪𝒐𝒏𝒗𝒆𝒓𝒕𝒆𝒓 — 𝑷𝑺𝟒 𝒕𝒐 𝑷𝑪
+
+# 💾・𝑮𝑻𝟕 — 𝑷𝑺𝟒 𝒕𝒐 𝑷𝑪
 
 **Complete Step-by-Step User Guide**
 
@@ -156,6 +157,7 @@ The converter automatically creates verified backups of your original save files
 4. Extract it into a separate folder outside your game save directory.
 5. Open the extracted folder.
 6. Double-click `GT7-Save-Converter.exe`.
+7. On the main menu, select **PS4 to PC**.
 
 The application contains four simple steps.
 
@@ -204,7 +206,7 @@ You can also select its `_sd` folder.
 Before conversion, the tool creates verified backups of:
 
 - All three original PlayStation ZIP files.
-- Your entire original PC save (in the `PC Original backup` folder).
+- Your entire original PC save.
 
 Backups are stored in the `backup` folder next to the converter.
 
@@ -256,7 +258,7 @@ Compatibility with every game version and save is not guaranteed.
 
 # 🛠️・𝑺𝒖𝒑𝒑𝒐𝒓𝒕
 
-For assistance, use the **Join Our Discord** button inside the application.
+For assistance, use the **Join Discord** button inside the application.
 
 The converter is free, open source (GPL-3.0), and does not upload your personal save files.
 

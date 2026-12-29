@@ -12,6 +12,9 @@ import (
 //go:embed tutorial.md
 var tutorialMarkdown string
 
+//go:embed tutorial-reverse.md
+var reverseTutorialMarkdown string
+
 //go:embed designs.md
 var designsMarkdown string
 
@@ -104,6 +107,9 @@ func guideDoc(markdown string) guideDocument {
 		} else if strings.HasPrefix(line, "🟢") {
 			kind = "good"
 			line = "• " + strings.TrimSpace(strings.TrimPrefix(line, "🟢"))
+		} else if strings.HasPrefix(line, "🟡") {
+			kind = "caution"
+			line = "• " + strings.TrimSpace(strings.TrimPrefix(line, "🟡"))
 		} else if strings.HasPrefix(line, "🔴") {
 			kind = "warning"
 			line = "• " + strings.TrimSpace(strings.TrimPrefix(line, "🔴"))

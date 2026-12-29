@@ -24,13 +24,18 @@ func run() error {
 	flag.StringVar(&r.Output, "output", "", "existing destination directory")
 	flag.StringVar(&folder, "apollo-folder", "", "folder containing the three decrypted Apollo ZIPs")
 	flag.StringVar(&manifest, "request", "", "internal wizard request JSON")
+	flag.BoolVar(&r.Reverse, "reverse", false, "experimental PC to PS4 conversion")
 	flag.Parse()
 	r.Paths = flag.Args()
 	if folder != "" {
 		if len(r.Paths) != 0 || manifest != "" {
 			return fmt.Errorf("Use either -apollo-folder or individual ZIP paths, not both.")
 		}
-		r.Paths, e = apolloFolder(folder)
+		if r.Reverse {
+			r.Paths, e = reverseFolder(folder)
+		} else {
+			r.Paths, e = apolloFolder(folder)
+		}
 		if e != nil {
 			return e
 		}

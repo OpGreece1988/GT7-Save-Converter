@@ -11,8 +11,9 @@ func TestGuideText(t *testing.T) {
 		raw      string
 		required []string
 	}{
-		{tutorialMarkdown, []string{"GT7 Save Converter — PS4 to PC", "1. Locate Your PS4 Save", "8. Time to Race!", "Apollo Save Tool", "No FileZilla or FTP connection is required.", "DO NOT DELETE OR REPLACE download0.", "Always keep your original backups private and safe.", "New Platform. Same Career. Same Passion."}},
-		{designsMarkdown, []string{"Car Designs & Decals", "How to Find Your Designs", "Why Are the Decals Missing?", "10,000 individual decals", "10–20 GB per player", "Complete visual restoration", "Same Garage. Same Passion. New Possibilities."}},
+		{tutorialMarkdown, []string{"GT7 — PS4 to PC", "1. Locate Your PS4 Save", "8. Time to Race!", "Apollo Save Tool", "No FileZilla or FTP connection is required.", "DO NOT DELETE OR REPLACE download0.", "Always keep your original backups private and safe.", "New Platform. Same Career. Same Passion."}},
+		{reverseTutorialMarkdown, []string{"GT7 — PC to PS4", "gt7offline", "PS4\\APOLLO", "PC to PS4", "Pending real-console validation"}},
+		{designsMarkdown, []string{"Car Designs & Decals", "How to Find Your Saved Designs", "Why Are the Decals Missing?", "10,000 individual decals", "10–20 GB per player", "Complete visual restoration", "Same Garage. Same Passion. New Possibilities."}},
 	} {
 		doc := guideDoc(tc.raw)
 		for _, v := range tc.required {

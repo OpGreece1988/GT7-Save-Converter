@@ -36,6 +36,7 @@ type linkNotification struct {
 }
 type guideWindow struct {
 	hwnd, header, edit uintptr
+	subtitle, foot     uintptr
 	accent             uintptr
 	doc                guideDocument
 }
@@ -104,6 +105,18 @@ func guideProc(hwnd uintptr, m uint32, w, l uintptr) uintptr {
 		case wmDraw:
 			if l != 0 {
 				d := (*drawItem)(unsafe.Pointer(l))
+				if d.CtlType == 5 {
+					f := s.smallFont
+					c := muted
+					if d.Hwnd == g.header {
+						f = s.bigFont
+						c = g.accent
+					} else if d.Hwnd == g.subtitle {
+						f = s.normalFont
+					}
+					drawStaticLabel(d, f, statusColor{dark, c})
+					return 1
+				}
 				if d.CtlID == guideCloseID {
 					br, _, _ := pBrush.Call(rgb(50, 68, 91))
 					pFill.Call(d.DC, uintptr(unsafe.Pointer(&d.Rect)), br)
@@ -154,6 +167,8 @@ func styleGuide(g *guideWindow) {
 			height = 245
 		case "warning":
 			color = rgb(255, 195, 82)
+		case "caution":
+			color = rgb(250, 193, 96)
 		case "good":
 			color = rgb(74, 222, 128)
 		case "divider":
@@ -187,11 +202,14 @@ func showGuide(s *windowState, tutorial bool) error {
 	}
 	raw := designsMarkdown
 	title := "GT7 Save Converter - Car Designs & Decals"
-	header := "DESIGN OF YOUR CARS"
+	header := "CAR DESIGNS — IMPORTANT INFORMATION"
 	subtitle := "GT7 Save Converter - Additional Information"
 	accent := rgb(147, 197, 253)
 	if tutorial {
 		raw = tutorialMarkdown
+		if s.mode == 2 {
+			raw = reverseTutorialMarkdown
+		}
 		title = "GT7 Save Converter - Tutorial"
 		header = "PRESS BEFORE START"
 		subtitle = "Complete step-by-step user guide"
@@ -226,11 +244,11 @@ func showGuide(s *windowState, tutorial bool) error {
 			proc(user32, "DestroyWindow").Call(hwnd)
 		}
 	}()
-	g.header, e = makeGuideControl(hwnd, "STATIC", header, 0, 21, 17, 802, 35, 0, s.bigFont)
+	g.header, e = makeGuideControl(hwnd, "STATIC", header, 0xD, 21, 17, 802, 35, 0, s.bigFont)
 	if e != nil {
 		return e
 	}
-	if _, e = makeGuideControl(hwnd, "STATIC", subtitle, 0, 22, 55, 802, 25, 0, s.normalFont); e != nil {
+	if g.subtitle, e = makeGuideControl(hwnd, "STATIC", subtitle, 0xD, 22, 55, 802, 25, 0, s.normalFont); e != nil {
 		return e
 	}
 	// Use the system RichEdit component, with a standard read-only edit fallback.
@@ -264,7 +282,7 @@ func showGuide(s *windowState, tutorial bool) error {
 			setText(g.edit, strings.ReplaceAll(strings.ReplaceAll(g.doc.Text, "Apollo Save Tool", "Apollo Save Tool (https://github.com/bucanero/apollo-ps4/releases)"), "\r", "\r\n"))
 		}
 	}
-	if _, e = makeGuideControl(hwnd, "STATIC", "Scroll down to read the complete guide.", 0, 23, 657, 590, 25, 0, s.smallFont); e != nil {
+	if g.foot, e = makeGuideControl(hwnd, "STATIC", "Scroll down to read the complete guide.", 0xD, 23, 657, 590, 25, 0, s.smallFont); e != nil {
 		return e
 	}
 	if _, e = makeGuideControl(hwnd, "BUTTON", "CLOSE", wsTabStop|0xb, 700, 649, 124, 32, guideCloseID, s.smallBold); e != nil {
