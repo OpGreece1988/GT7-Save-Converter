@@ -66,6 +66,11 @@ const (
 	idDiscord     = 107
 	idTutorial    = 111
 	idDesign      = 112
+	idForward     = 120
+	idReverse     = 121
+	idPS5Forward  = 122
+	idPS5Reverse  = 123
+	idBack        = 124
 	wsChild       = 0x40000000
 	wsVisible     = 0x10000000
 	wsTabStop     = 0x00010000
@@ -117,9 +122,11 @@ type finish struct {
 type windowState struct {
 	hwnd, instance, rootBrush, cardBrush, normalFont, titleFont, stepFont, bigFont uintptr
 	colors                                                                         map[uintptr]statusColor
+	labelFonts                                                                     map[uintptr]uintptr
 	buttons                                                                        map[int]uintptr
 	captions                                                                       map[int]string
-	smallFont, smallBold                                                           uintptr
+	smallFont, smallBold, tinyFont, tinyBold                                       uintptr
+	mode                                                                           int
 	logoData                                                                       []byte
 	logoWidth, logoHeight                                                          int
 	numbers, statuses                                                              [4]uintptr
@@ -155,11 +162,17 @@ func (s *windowState) enabled(id int, on bool) {
 	proc(user32, "InvalidateRect").Call(s.buttons[id], 0, 1)
 }
 func (s *windowState) update() {
-	for _, id := range []int{idZip, idPC, idOutput} {
+	if s.mode == 0 {
+		s.enabled(idPS5Forward, false)
+		s.enabled(idPS5Reverse, false)
+		return
+	}
+	for _, id := range []int{idZip, idPC, idOutput, idBack} {
 		s.enabled(id, !s.running)
 	}
-	s.enabled(idConvert, !s.running && len(s.req.Paths) == 3 && s.req.Template != "" && s.req.Output != "")
-	s.enabled(idBackup, isDir(filepath.Join(filepath.Dir(s.exe), "backup")))
+	valid := len(s.req.Paths) == 3 || s.req.Reverse && len(s.req.Paths) == 4
+	s.enabled(idConvert, !s.running && valid && s.req.Template != "" && s.req.Output != "")
+	s.enabled(idBackup, !s.running && isDir(filepath.Join(filepath.Dir(s.exe), "backup")))
 	s.enabled(idOpen, !s.running && s.result.Output != "")
 }
 func font(height, weight int32) uintptr {
@@ -177,9 +190,11 @@ func (s *windowState) control(class, caption string, style uintptr, x, y, w, h i
 	return hwnd, nil
 }
 func (s *windowState) label(t string, x, y, w, h int, f, bg, fg uintptr) (uintptr, error) {
-	hwnd, e := s.control("STATIC", t, 0x00004000, x, y, w, h, 0, f) // SS_ENDELLIPSIS
+	hwnd, e := s.control("STATIC", t, 0x0000000D, x, y, w, h, 0, f) // SS_OWNERDRAW
 	if e == nil {
 		s.colors[hwnd] = statusColor{bg, fg}
+		s.labelFonts[hwnd] = f
+		proc(user32, "InvalidateRect").Call(hwnd, 0, 1)
 	}
 	return hwnd, e
 }
@@ -191,136 +206,137 @@ func (s *windowState) button(id int, t string, x, y, w, h int) error {
 	}
 	return e
 }
+func (s *windowState) switchPage(mode int) error {
+	if s.running {
+		return nil
+	}
+	for h := range s.colors {
+		proc(user32, "DestroyWindow").Call(h)
+	}
+	for _, h := range s.buttons {
+		proc(user32, "DestroyWindow").Call(h)
+	}
+	s.colors = map[uintptr]statusColor{}
+	s.labelFonts = map[uintptr]uintptr{}
+	s.buttons = map[int]uintptr{}
+	s.captions = map[int]string{}
+	s.mode = mode
+	s.req = request{Reverse: mode == 2}
+	s.result = outcome{}
+	s.numbers = [4]uintptr{}
+	s.statuses = [4]uintptr{}
+	e := s.init()
+	proc(user32, "InvalidateRect").Call(s.hwnd, 0, 1)
+	proc(user32, "UpdateWindow").Call(s.hwnd)
+	return e
+}
 func (s *windowState) init() error {
-	label := func(t string, x, y, w, h int, f, bg, fg uintptr) error {
-		_, e := s.label(t, x, y, w, h, f, bg, fg)
-		return e
-	}
-	if e := label("GT7  /  SAVE CONVERTER", 24, 15, 450, 40, s.bigFont, dark, white); e != nil {
-		return e
-	}
-	if e := label("PS4 to PC  |  Four simple steps  |  Local conversion only", 25, 60, 440, 25, s.smallFont, dark, muted); e != nil {
-		return e
-	}
-	if e := s.button(idTutorial, "PRESS BEFORE START\nTUTORIAL", 465, 19, 271, 57); e != nil {
-		return e
-	}
-	if e := s.button(idDesign, "DESIGN OF YOUR CARS\nLiveries, Paints & Decals", 750, 19, 332, 57); e != nil {
-		return e
-	}
-	titles := []string{"Select PlayStation ZIP folder", "Select original PC save", "Select output folder", "Convert & create backups"}
-	lines := []string{"Choose the folder containing the three decrypted Apollo ZIPs.", "Choose your existing PC CUSA save folder (or its _sd folder).", "Choose where to create a new converted save.", "Close GT7 first. Your original files will not be overwritten."}
-	buttons := []string{"Browse folder", "Browse folder", "Browse folder", "CONVERT"}
-	for i := range titles {
-		y := 94 + i*110
-		h, e := s.label(fmt.Sprint(i+1), 39, y+12, 45, 43, s.stepFont, card, muted)
-		if e != nil {
-			return e
-		}
-		s.numbers[i] = h
-		if e = label(titles[i], 91, y+9, 620, 31, s.titleFont, card, white); e != nil {
-			return e
-		}
-		if e = label(lines[i], 92, y+41, 648, 24, s.smallFont, card, muted); e != nil {
-			return e
-		}
-		t := "No folder selected"
-		if i == 3 {
-			t = "Waiting for steps 1-3."
-		}
-		h, e = s.label(t, 92, y+69, 494, 27, s.smallFont, card, muted)
-		if e != nil {
-			return e
-		}
-		s.statuses[i] = h
-		if e = s.button(idZip+i, buttons[i], 600, y+58, 139, 32); e != nil {
-			return e
-		}
-	}
-	h, e := s.label("Backups are saved next to this tool, inside backup.", 24, 558, 345, 25, s.smallFont, dark, muted)
-	if e != nil {
-		return e
-	}
-	s.note = h
-	if e = s.button(idBackup, "Open backups", 24, 589, 158, 36); e != nil {
-		return e
-	}
-	if e = s.button(idOpen, "Open output", 192, 589, 158, 36); e != nil {
-		return e
-	}
-	// Test status, not a title-ID restriction.
-	if e = label("TITLE ID  /  CONVERTER TEST STATUS", 382, 559, 370, 19, s.smallBold, card, muted); e != nil {
-		return e
-	}
-	for _, v := range []struct {
-		id, status string
-		x, y       int
-		tested     bool
-	}{
-		{"CUSA24765", "Not tested", 382, 579, false}, {"CUSA24767", "Tested", 571, 579, true},
-		{"CUSA24769", "Tested", 382, 601, true}, {"CUSA24771", "Not tested", 571, 601, false},
-	} {
-		c := rgb(251, 146, 60)
-		if v.tested {
-			c = rgb(74, 222, 128)
-		}
-		if e = label(v.id, v.x, v.y, 86, 20, s.smallBold, card, white); e != nil {
-			return e
-		}
-		if e = label(v.status, v.x+89, v.y, 90, 20, s.smallBold, card, c); e != nil {
-			return e
-		}
-	}
-
-	// Right column: community hub and PS5 roadmap panels.
-	x := 798
-	if e = label("COMMUNITY HUB", x, 111, 270, 20, s.smallBold, card, muted); e != nil {
-		return e
-	}
-	if e = label("24/7 Live Server • Custom Events", x, 263, 270, 22, s.smallFont, card, white); e != nil {
-		return e
-	}
-	if e = label("1,000+ Car Setups • Player Support", x, 282, 270, 21, s.smallFont, card, white); e != nil {
-		return e
-	}
-	if e = s.button(idDiscord, "JOIN OUR DISCORD", x, 307, 267, 32); e != nil {
-		return e
-	}
-	// The PS5 roadmap is informational only: this build accepts PS4 exports.
-	if e = label("NEXT PLATFORM", x, 389, 270, 20, s.smallBold, card, rgb(147, 183, 241)); e != nil {
-		return e
-	}
-	center := func(t string, x, y, w, h int, f, bg, fg uintptr) error {
-		hwnd, err := s.control("STATIC", t, 0x0001|0x0200|0x4000, x, y, w, h, 0, f)
+	var err error
+	label := func(t string, x, y, w, h int, f, bg, fg uintptr) {
 		if err == nil {
-			s.colors[hwnd] = statusColor{bg, fg}
-		}
-		return err
-	}
-	if e = center("PLAYSTATION 5", x, 414, 267, 32, s.titleFont, card, white); e != nil {
-		return e
-	}
-	if e = center("COMING SOON", x+19, 453, 229, 35, s.normalFont, rgb(37, 63, 101), rgb(169, 208, 255)); e != nil {
-		return e
-	}
-	if e = label("Planned GT7 Title IDs", x, 503, 267, 20, s.smallBold, card, muted); e != nil {
-		return e
-	}
-	for i, tid := range []string{"PPSA01317", "PPSA01316"} {
-		y := 524 + i*31
-		bg := rgb(24, 37, 57)
-		if e = label(tid, x, y, 167, 26, s.smallBold, bg, white); e != nil {
-			return e
-		}
-		if e = center("Planned", x+167, y, 100, 26, s.smallFont, bg, rgb(147, 183, 241)); e != nil {
-			return e
+			_, err = s.label(t, x, y, w, h, f, bg, fg)
 		}
 	}
-	if e = center("PS5 conversion not available yet.", x, 588, 267, 24, s.smallFont, card, muted); e != nil {
-		return e
+	button := func(id int, t string, x, y, w, h int) {
+		if err == nil {
+			err = s.button(id, t, x, y, w, h)
+		}
 	}
-	s.update()
-	return nil
+	label("GT7  /  SAVE CONVERTER", 24, 15, 440, 40, s.bigFont, dark, white)
+	if s.mode == 0 {
+		label("Choose your conversion direction  |  Local conversion only", 25, 60, 440, 25, s.smallFont, dark, muted)
+		button(idDesign, "PRESS BEFORE START\nVERY IMPORTANT", 472, 12, 610, 58)
+		label("CAR DESIGNS — IMPORTANT INFORMATION", 644, 73, 420, 18, s.tinyBold, dark, muted)
+		label("CHOOSE CONVERSION DIRECTION", 40, 108, 700, 34, s.titleFont, card, white)
+		titles := []string{"PLAYSTATION 4  →  PC", "PC  →  PLAYSTATION 4", "PLAYSTATION 5  →  PC", "PC  →  PLAYSTATION 5"}
+		desc := []string{"Transfer your PS4 career and garage to PC.", "Transfer your PC career and garage to PS4.", "Transfer your PS5 career and garage to PC.", "Transfer your PC career and garage to PS5."}
+		captions := []string{"PS4 TO PC  ›", "PC TO PS4  ›", "COMING SOON", "COMING SOON"}
+		for i, t := range titles {
+			y := 155 + i*103
+			bg, fg := card, white
+			sub := muted
+			if i > 1 {
+				bg = rgb(16, 19, 24)
+				fg = rgb(138, 146, 158)
+				sub = fg
+			}
+			label(t, 42, y+9, 710, 31, s.titleFont, bg, fg)
+			label(desc[i], 42, y+43, 459, 22, s.smallFont, bg, sub)
+			button(idForward+i, captions[i], 508, y+53, 229, 30)
+		}
+		label("COMMUNITY HUB", 795, 110, 267, 20, s.smallBold, card, white)
+		label("RACE  •  TUNE  •  CONNECT", 830, 271, 230, 20, s.smallBold, card, rgb(147, 183, 241))
+		names := []string{"24/7 LIVE SERVER", "CUSTOM EVENTS", "LEADERBOARDS", "TUNING GARAGE", "PLAYER SUPPORT"}
+		lines := []string{"Community racing, all year round.", "Weekly Challenges & Seasonal Events", "Compete for your best lap times.", "1,000+ car setups to explore.", "Guides, help and community chat."}
+		for i, n := range names {
+			y := 299 + i*42
+			label(n, 808, y, 252, 18, s.smallBold, card, white)
+			label(lines[i], 808, y+18, 252, 19, s.tinyFont, card, muted)
+		}
+		button(idDiscord, "JOIN OUR DISCORD", 795, 518, 267, 31)
+		label("Matching game version & Title ID", 34, 578, 250, 15, s.tinyBold, card, muted)
+		label("GoldHEN + Apollo • Automatic backups", 34, 595, 260, 15, s.tinyFont, card, muted)
+		label("Local conversion only", 34, 610, 250, 15, s.tinyFont, card, muted)
+		label("PLAYSTATION 4", 309, 578, 200, 15, s.tinyBold, card, white)
+		for i, tid := range []string{"CUSA24765", "CUSA24767", "CUSA24769", "CUSA24771"} {
+			x := 309 + (i%2)*215
+			y := 593 + (i/2)*15
+			label(tid, x, y, 93, 15, s.tinyBold, card, white)
+			label("Supported", x+94, y, 90, 15, s.tinyBold, card, green)
+		}
+		label("PLAYSTATION 5", 750, 578, 190, 15, s.tinyBold, card, white)
+		label("Coming Soon", 943, 578, 130, 15, s.tinyBold, card, rgb(147, 183, 241))
+		for i, t := range []string{"PPSA01317", "PPSA01316"} {
+			y := 593 + i*15
+			label(t, 750, y, 190, 15, s.tinyBold, card, white)
+			label("Planned", 943, y, 125, 15, s.tinyFont, card, rgb(147, 183, 241))
+		}
+	} else {
+		direction := "PS4 to PC"
+		if s.mode == 2 {
+			direction = "PC to PS4"
+		}
+		label(direction+"  |  Four simple steps", 25, 60, 440, 25, s.smallFont, dark, muted)
+		button(idTutorial, "PRESS BEFORE START\nTUTORIAL", 472, 12, 610, 58)
+		titles := []string{"Select PlayStation ZIP folder", "Select original PC save", "Select output folder", "Convert & create backups"}
+		lines := []string{"Choose the folder containing the three decrypted Apollo ZIPs.", "Choose your existing PC save folder (or its _sd folder).", "Choose where to create a new converted save.", "Close GT7 first. Your original files will not be overwritten."}
+		ids := []int{idZip, idPC, idOutput, idConvert}
+		if s.mode == 2 {
+			titles[0], titles[1] = titles[1], titles[0]
+			lines[0] = lines[1]
+			lines[1] = "Choose your matching offline PS4 save folder containing the three decrypted Apollo ZIPs."
+			lines[2] = "Choose where to export the converted PS4 ZIPs."
+			ids[0], ids[1] = ids[1], ids[0]
+		}
+		for i := range titles {
+			y := 94 + i*110
+			if err == nil {
+				s.numbers[i], err = s.label(fmt.Sprint(i+1), 42, y+12, 45, 43, s.stepFont, card, muted)
+			}
+			label(titles[i], 94, y+9, 890, 30, s.titleFont, card, white)
+			label(lines[i], 95, y+41, 770, 24, s.smallFont, card, muted)
+			t := "No folder selected"
+			caption := "Browse folder"
+			if i == 3 {
+				t = "Waiting for steps 1-3."
+				caption = "CONVERT"
+			}
+			if err == nil {
+				s.statuses[i], err = s.label(t, 95, y+69, 754, 27, s.smallFont, card, muted)
+			}
+			button(ids[i], caption, 867, y+53, 185, 36)
+		}
+		if err == nil {
+			s.note, err = s.label("Backups are saved next to this tool, inside backup.", 24, 553, 1052, 25, s.smallFont, dark, muted)
+		}
+		button(idBack, "‹ Main menu", 22, 589, 155, 36)
+		button(idBackup, "Open backups", 189, 589, 137, 36)
+		button(idOpen, "Open output", 338, 589, 137, 36)
+	}
+	if err == nil {
+		s.update()
+	}
+	return err
 }
 func folderPicker(hwnd uintptr, title string) (string, error) {
 	display := make([]uint16, 260)
@@ -343,8 +359,27 @@ func folderPicker(hwnd uintptr, title string) (string, error) {
 }
 func (s *windowState) command(id int) {
 	switch id {
+	case idForward, idReverse, idBack:
+		mode := 0
+		if id == idForward {
+			mode = 1
+		} else if id == idReverse {
+			mode = 2
+		}
+		if e := s.switchPage(mode); e != nil {
+			message(s.hwnd, "Page", e.Error(), 0x10)
+		}
+		return
+	case idPS5Forward, idPS5Reverse:
+		return
 	case idZip:
-		folder, e := folderPicker(s.hwnd, "Choose the folder containing the three decrypted Apollo ZIP files.")
+		title := "Choose the folder containing the three decrypted Apollo ZIP files."
+		index := 0
+		if s.mode == 2 {
+			title = "Choose the three Apollo ZIP files (optional gt7offline ZIP for native offline career)."
+			index = 1
+		}
+		folder, e := folderPicker(s.hwnd, title)
 		if e != nil {
 			message(s.hwnd, "Folder selection", e.Error(), 0x10)
 			return
@@ -352,16 +387,21 @@ func (s *windowState) command(id int) {
 		if folder == "" {
 			return
 		}
-		paths, e := apolloFolder(folder)
+		var paths []string
+		if s.mode == 2 {
+			paths, e = reverseFolder(folder)
+		} else {
+			paths, e = apolloFolder(folder)
+		}
 		if e != nil {
 			s.req.Paths = nil
-			s.setStatus(0, "Invalid Apollo ZIP folder", rgb(250, 128, 114))
+			s.setStatus(index, "Invalid Apollo ZIP folder", rgb(250, 128, 114))
 			s.update()
 			message(s.hwnd, "Invalid Apollo ZIP folder", e.Error(), 0x30)
 			return
 		}
 		s.req.Paths = paths
-		s.setStatus(0, "3 valid ZIP files found: "+folder, green)
+		s.setStatus(index, fmt.Sprintf("%d valid ZIP files found: %s", len(paths), folder), green)
 	case idPC, idOutput:
 		desc := "Select your existing PC CUSA save folder or _sd"
 		if id == idOutput {
@@ -377,14 +417,24 @@ func (s *windowState) command(id int) {
 		}
 		if id == idPC {
 			s.req.Template = p
-			s.setStatus(1, p, green)
+			index := 1
+			if s.mode == 2 {
+				index = 0
+			}
+			s.setStatus(index, p, green)
 		} else {
 			s.req.Output = p
 			s.setStatus(2, p, green)
 		}
 	case idConvert:
-		if s.running || len(s.req.Paths) != 3 || s.req.Output == "" || s.req.Template == "" {
+		if s.running || (len(s.req.Paths) != 3 && !(s.req.Reverse && len(s.req.Paths) == 4)) || s.req.Output == "" || s.req.Template == "" {
 			return
+		}
+		if s.req.Reverse && len(s.req.Paths) == 3 {
+			r, _, _ := proc(user32, "MessageBoxW").Call(s.hwnd, uintptr(unsafe.Pointer(ptr("These three archives are a career cache and external containers. A patched offline PS4 also needs its native gt7offline export. Continue with the experimental three-ZIP output only? Do not install on the offline patch until native save has been converted."))), uintptr(unsafe.Pointer(ptr("Experimental PC to PS4"))), 0x34)
+			if r != 6 {
+				return
+			}
 		}
 		s.running = true
 		s.result = outcome{}
@@ -433,7 +483,37 @@ func (s *windowState) complete() {
 	s.setStatus(3, fmt.Sprintf("Success! %d records migrated.", r.out.Migrated), green)
 	setText(s.note, "Conversion complete. Verified original backups saved.")
 	s.update()
+	if s.req.Reverse {
+		detail := "Experimental PS4 archive output created. Console import/load has not been validated."
+		if len(s.req.Paths) == 3 {
+			detail += "\r\n\r\nFor the native offline patch, export gt7offline and run conversion again before installing."
+		}
+		message(s.hwnd, "PS4 output created", detail+"\r\n\r\nNew output: "+r.out.Output+"\r\n\r\nVerified backups: "+r.out.Backup+"\r\nRead Conversion-Report.txt before any console test.", 0x30)
+		return
+	}
 	message(s.hwnd, "Success", "Conversion complete!\r\n\r\nNew save: "+r.out.Output+"\r\n\r\nOriginal backups: "+r.out.Backup+"\r\n\r\nRead Conversion-Report.txt and test in a copy.", 0x40)
+}
+
+// Paint static text locally rather than relying on Windows theme brushes.
+// Native owner-drawn buttons already use the same path successfully.
+func drawStaticLabel(d *drawItem, f uintptr, c statusColor) {
+	br, _, _ := pBrush.Call(c.bg)
+	pFill.Call(d.DC, uintptr(unsafe.Pointer(&d.Rect)), br)
+	proc(gdi32, "DeleteObject").Call(br)
+	pColor.Call(d.DC, c.fg)
+	proc(gdi32, "SetBkMode").Call(d.DC, 1)
+	old, _, _ := proc(gdi32, "SelectObject").Call(d.DC, f)
+	n, _, _ := proc(user32, "GetWindowTextLengthW").Call(d.Hwnd)
+	if n > 0 && n < 32768 {
+		b := make([]uint16, n+1)
+		proc(user32, "GetWindowTextW").Call(d.Hwnd, uintptr(unsafe.Pointer(&b[0])), n+1)
+		r := d.Rect
+		pDraw.Call(d.DC, uintptr(unsafe.Pointer(&b[0])), ^uintptr(0), uintptr(unsafe.Pointer(&r)), 0x0004|0x0020|0x0800|0x8000)
+		runtime.KeepAlive(b)
+	}
+	if old != 0 {
+		proc(gdi32, "SelectObject").Call(d.DC, old)
+	}
 }
 func drawButton(s *windowState, d *drawItem) {
 	id := int(d.CtlID)
@@ -445,10 +525,10 @@ func drawButton(s *windowState, d *drawItem) {
 	if id == idDiscord {
 		col = rgb(88, 101, 242)
 	}
-	if id == idTutorial {
+	if id == idTutorial || id == idDesign {
 		col = rgb(194, 135, 39)
 	}
-	if id == idDesign {
+	if id == idBack {
 		col = rgb(39, 59, 89)
 	}
 	if id == idOpen || id == idBackup {
@@ -458,6 +538,10 @@ func drawButton(s *windowState, d *drawItem) {
 	if d.ItemState&4 != 0 {
 		col = rgb(53, 66, 79)
 		fg = muted
+	}
+	if id == idPS5Forward || id == idPS5Reverse {
+		col = rgb(11, 14, 19)
+		fg = rgb(138, 146, 158)
 	}
 	if id == idConvert && d.ItemState&4 == 0 {
 		fg = rgb(9, 40, 25)
@@ -478,7 +562,7 @@ func drawButton(s *windowState, d *drawItem) {
 		r1.Bottom = r1.Top + 25
 		r2.Top += 29
 		r2.Bottom -= 4
-		proc(gdi32, "SelectObject").Call(d.DC, s.smallBold)
+		proc(gdi32, "SelectObject").Call(d.DC, s.titleFont)
 		pDraw.Call(d.DC, uintptr(unsafe.Pointer(ptr(upper))), ^uintptr(0), uintptr(unsafe.Pointer(&r1)), 0x0001|0x0004|0x0020|0x0800)
 		proc(gdi32, "SelectObject").Call(d.DC, s.smallFont)
 		pDraw.Call(d.DC, uintptr(unsafe.Pointer(ptr(lower))), ^uintptr(0), uintptr(unsafe.Pointer(&r2)), 0x0001|0x0004|0x0020|0x0800)
@@ -512,7 +596,7 @@ func (s *windowState) paintLogo(dc uintptr) {
 		return
 	}
 	info := bitmapInfoHeader{Size: uint32(unsafe.Sizeof(bitmapInfoHeader{})), Width: int32(s.logoWidth), Height: -int32(s.logoHeight), Planes: 1, Bits: 32}
-	proc(gdi32, "StretchDIBits").Call(dc, 806, 132, uintptr(s.logoWidth), uintptr(s.logoHeight), 0, 0, uintptr(s.logoWidth), uintptr(s.logoHeight), uintptr(unsafe.Pointer(&s.logoData[0])), uintptr(unsafe.Pointer(&info)), 0, 0x00CC0020)
+	proc(gdi32, "StretchDIBits").Call(dc, 795, 132, 267, 135, 0, 0, uintptr(s.logoWidth), uintptr(s.logoHeight), uintptr(unsafe.Pointer(&s.logoData[0])), uintptr(unsafe.Pointer(&info)), 0, 0x00CC0020)
 	runtime.KeepAlive(s.logoData)
 	runtime.KeepAlive(info)
 }
@@ -524,15 +608,38 @@ func windowProc(hwnd uintptr, m uint32, w, l uintptr) uintptr {
 			var p paintStruct
 			dc, _, _ := proc(user32, "BeginPaint").Call(hwnd, uintptr(unsafe.Pointer(&p)))
 			if dc != 0 {
-				for i := 0; i < 4; i++ {
-					y := int32(94 + i*110)
-					r := rect{24, y, 761, y + 100}
-					pFill.Call(dc, uintptr(unsafe.Pointer(&r)), s.cardBrush)
+				fill := func(r rect, c uintptr) {
+					br, _, _ := pBrush.Call(c)
+					pFill.Call(dc, uintptr(unsafe.Pointer(&r)), br)
+					proc(gdi32, "DeleteObject").Call(br)
 				}
-				for _, r := range []rect{{779, 94, 1084, 362}, {779, 373, 1084, 625}, {369, 553, 758, 625}} {
-					pFill.Call(dc, uintptr(unsafe.Pointer(&r)), s.cardBrush)
+				if s.mode == 0 {
+					fill(rect{22, 94, 759, 145}, card)
+					fill(rect{777, 94, 1082, 558}, card)
+					fill(rect{22, 571, 1082, 625}, card)
+					for i := 0; i < 4; i++ {
+						y := int32(155 + i*103)
+						bg, accent := card, blue
+						if i > 1 {
+							bg = rgb(16, 19, 24)
+							accent = rgb(52, 58, 67)
+						}
+						fill(rect{22, y, 759, y + 94}, bg)
+						fill(rect{22, y, 27, y + 94}, accent)
+					}
+					for i := 0; i < 5; i++ {
+						y := int32(300 + i*42)
+						fill(rect{795, y, 798, y + 28}, blue)
+					}
+					fill(rect{297, 578, 298, 617}, rgb(59, 74, 97))
+					fill(rect{735, 578, 736, 617}, rgb(59, 74, 97))
+					s.paintLogo(dc)
+				} else {
+					for i := 0; i < 4; i++ {
+						y := int32(94 + i*110)
+						fill(rect{22, y, 1076, y + 100}, card)
+					}
 				}
-				s.paintLogo(dc)
 			}
 			proc(user32, "EndPaint").Call(hwnd, uintptr(unsafe.Pointer(&p)))
 			return 0
@@ -554,6 +661,12 @@ func windowProc(hwnd uintptr, m uint32, w, l uintptr) uintptr {
 		case wmDraw:
 			if l != 0 {
 				d := (*drawItem)(unsafe.Pointer(l))
+				if d.CtlType == 5 {
+					if c, ok := s.colors[d.Hwnd]; ok {
+						drawStaticLabel(d, s.labelFonts[d.Hwnd], c)
+						return 1
+					}
+				}
 				if d.CtlType == 4 {
 					drawButton(s, d)
 					return 1
@@ -598,23 +711,25 @@ func runNativeWindow(exe string) error {
 	if rootBrush == 0 || cardBrush == 0 {
 		return fmt.Errorf("Windows could not create UI brushes")
 	}
-	s := &windowState{instance: instance, rootBrush: rootBrush, cardBrush: cardBrush, normalFont: font(-15, 400), titleFont: font(-20, 700), stepFont: font(-31, 700), bigFont: font(-30, 700), colors: map[uintptr]statusColor{}, buttons: map[int]uintptr{}, captions: map[int]string{}, exe: exe, done: make(chan finish, 1)}
+	s := &windowState{instance: instance, rootBrush: rootBrush, cardBrush: cardBrush, normalFont: font(-15, 400), titleFont: font(-20, 700), stepFont: font(-31, 700), bigFont: font(-30, 700), colors: map[uintptr]statusColor{}, labelFonts: map[uintptr]uintptr{}, buttons: map[int]uintptr{}, captions: map[int]string{}, exe: exe, done: make(chan finish, 1)}
 	s.smallFont = font(-14, 400)
 	s.smallBold = font(-14, 700)
+	s.tinyFont = font(-12, 400)
+	s.tinyBold = font(-12, 700)
 	s.logoData, s.logoWidth, s.logoHeight, e = logoPixels()
 	if e != nil {
 		return fmt.Errorf("Could not read the community logo: %w", e)
 	}
 	state = s
 	defer func() {
-		for _, h := range []uintptr{s.rootBrush, s.cardBrush, s.normalFont, s.titleFont, s.stepFont, s.bigFont, s.smallFont, s.smallBold} {
+		for _, h := range []uintptr{s.rootBrush, s.cardBrush, s.normalFont, s.titleFont, s.stepFont, s.bigFont, s.smallFont, s.smallBold, s.tinyFont, s.tinyBold} {
 			if h != 0 {
 				proc(gdi32, "DeleteObject").Call(h)
 			}
 		}
 		state = nil
 	}()
-	class := ptr("GT7SaveConverterNativeVersion3")
+	class := ptr("GT7SaveConverterNativeVersion4")
 	cursor, _, _ := proc(user32, "LoadCursorW").Call(0, 32512)
 	icon, _, _ := proc(user32, "LoadIconW").Call(0, 32512)
 	wc := wndClass{Size: uint32(unsafe.Sizeof(wndClass{})), Style: 3, WndProc: callback, Instance: instance, Cursor: cursor, Icon: icon, IconSm: icon, Background: rootBrush, Class: class}
@@ -635,7 +750,7 @@ func runNativeWindow(exe string) error {
 	if y < 0 {
 		y = 0
 	}
-	hwnd, _, e := pCreate.Call(0, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(ptr("GT7 Community Save Converter | Version 3"))), style, uintptr(x), uintptr(y), uintptr(width), uintptr(height), 0, 0, instance, 0)
+	hwnd, _, e := pCreate.Call(0, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(ptr("GT7 Community Save Converter | Version 4"))), style, uintptr(x), uintptr(y), uintptr(width), uintptr(height), 0, 0, instance, 0)
 	runtime.KeepAlive(wc)
 	runtime.KeepAlive(class)
 	if hwnd == 0 {
@@ -647,7 +762,7 @@ func runNativeWindow(exe string) error {
 		return e
 	}
 	proc(user32, "ShowWindow").Call(hwnd, 5)
-	proc(user32, "UpdateWindow").Call(hwnd)
+	proc(user32, "RedrawWindow").Call(hwnd, 0, 0, 0x1|0x4|0x80|0x100)
 	var m msg
 	for {
 		value, _, err := proc(user32, "GetMessageW").Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0)

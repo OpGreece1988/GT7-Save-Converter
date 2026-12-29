@@ -15,6 +15,7 @@ import (
 )
 
 type request struct {
+	Reverse  bool     `json:"reverse,omitempty"`
 	Paths    []string `json:"paths"`
 	Template string   `json:"template"`
 	Output   string   `json:"output"`
@@ -128,7 +129,7 @@ func backupTree(src, dst string) error {
 }
 func convertWithBackup(r request, toolDir string) (outcome, error) {
 	var result outcome
-	if len(r.Paths) != 3 || r.Template == "" || r.Output == "" {
+	if (len(r.Paths) != 3 && !(r.Reverse && len(r.Paths) == 4)) || r.Template == "" || r.Output == "" {
 		return result, errors.New("Choose all three Apollo ZIP files, the PC save, and the output folder.")
 	}
 	root, _, e := pcRoot(r.Template)
@@ -168,7 +169,11 @@ func convertWithBackup(r request, toolDir string) (outcome, error) {
 		paths = append(paths, path)
 	}
 	// Validate the Apollo exports before taking a potentially large PC backup.
-	if _, e = readZips(paths); e != nil {
+	if r.Reverse {
+		if _, e = reverseArchives(paths); e != nil {
+			return result, e
+		}
+	} else if _, e = readZips(paths); e != nil {
 		return result, e
 	}
 	if e = os.MkdirAll(backupBase, 0700); e != nil {
@@ -200,7 +205,13 @@ func convertWithBackup(r request, toolDir string) (outcome, error) {
 	complete = true
 	result.Backup = session
 	// Convert from the verified backups, never the active source.
-	out, rp, e := convert(copied, pc, output)
+	var out string
+	var rp report
+	if r.Reverse {
+		out, rp, e = convertReverse(copied, pc, output)
+	} else {
+		out, rp, e = convert(copied, pc, output)
+	}
 	if e != nil {
 		return result, fmt.Errorf("%w\nBackups preserved at: %s", e, session)
 	}
